@@ -1,0 +1,39 @@
+name: blender
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: "release tag holding scene.tar.zst; frames upload here", required: true}
+      jobs: {description: 'JSON list of {"name","shot","frames","resx"}', required: true}
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: ${{ fromJSON(inputs.jobs) }}
+    env: {GH_TOKEN: "${{ github.token }}", LIBGL_ALWAYS_SOFTWARE: "1"}
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1 libglx-mesa0 libgl1-mesa-dri libegl1 libxi6 libxkbcommon0 libxrender1 libsm6 libxxf86vm1 libxfixes3 libxkbcommon-x11-0 zstd >/dev/null
+          curl -sL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar -xJ -C $HOME
+          gh release download "${{ inputs.tag }}" -R ${{ github.repository }} -p scene.tar.zst -D $HOME
+          mkdir -p $HOME/w && tar --zstd -xf $HOME/scene.tar.zst -C $HOME/w
+      - name: render
+        working-directory: /home/runner/w/friendzone
+        run: |
+          mkdir -p out
+          nproc; free -g
+          timeout 325m xvfb-run -a -s "-screen 0 1280x720x24" $HOME/blender-4.3.2-linux-x64/blender -b -P render_shot.py -- \
+            ${{ matrix.job.shot }} /home/runner/w/friendzone/out/f ${{ matrix.job.frames }} ${{ matrix.job.resx }} 2>&1 | grep -E "Fra:|Saved|Error|CULLED|Traceback|^  " | grep -vE "Rendering [0-9]+ / " ; true
+          ls out | wc -l
+      - name: upload
+        if: always()
+        working-directory: /home/runner/w/friendzone
+        run: |
+          [ -n "$(ls out 2>/dev/null)" ] && tar -cf ${{ matrix.job.name }}.tar -C out . && gh release upload "${{ inputs.tag }}" ${{ matrix.job.name }}.tar -R ${{ github.repository }} --clobber
