@@ -22,8 +22,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1 libglx-mesa0 libgl1-mesa-dri libegl1 libxi6 libxkbcommon0 libxrender1 libsm6 libxxf86vm1 libxfixes3 libxkbcommon-x11-0 zstd >/dev/null
           curl -sL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar -xJ -C $HOME
-          gh release download "${{ inputs.tag }}" -R ${{ github.repository }} -p scene.tar.zst -D $HOME
-          mkdir -p $HOME/w && tar --zstd -xf $HOME/scene.tar.zst -C $HOME/w
+          git clone -q --depth 1 -b friendzone-data https://github.com/${{ github.repository }}.git $HOME/data
+          mkdir -p $HOME/w && cat $HOME/data/scene.tar.zst.part* | tar --zstd -xf - -C $HOME/w
       - name: render
         working-directory: /home/runner/w/friendzone
         run: |
